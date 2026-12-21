@@ -1,0 +1,11 @@
+.env
+.env.*
+!.env.example
+*.db
+*.db-*
+__pycache__/
+.pytest_cache/
+.venv/
+*.pyc
+reports/local-*.json
+!reports/local-50-client.json
