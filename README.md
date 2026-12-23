@@ -20,6 +20,22 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 
 Open **http://localhost:8000**. The simulator starts automatically and produces a delivery roughly every 2.5 seconds. The API documentation is at `/docs`. The default SQLite file persists across process restarts. The development server is not a production deployment.
 
+### Windows one-command launcher
+
+From the project root in PowerShell:
+
+```powershell
+.\scripts\start-windows.ps1
+```
+
+If Windows Application Control blocks SQLAlchemy's optional compiled extension, use:
+
+```powershell
+.\scripts\start-windows.ps1 -PureSqlAlchemy
+```
+
+The launcher creates a virtual environment if missing, installs dependencies, preserves an existing `.env`, generates a strong JWT secret for a new `.env`, checks imports and starts the local server. The optional mode installs the same SQLAlchemy release from source without its optional native extensions. It does not disable Windows security. If the managed computer disallows running PowerShell scripts, use the manual commands above or contact its administrator; do not change security policy. Other dependencies may still require allowed native binaries. Windows execution of this launcher has not been verified in the Linux build environment.
+
 ### Test logins
 
 Fans can create an account directly on the site. For an administrator, set a dedicated `ADMIN_EMAIL` and strong `ADMIN_PASSWORD` (at least 12 characters) in `.env` before the first boot. The role is initialized on the server; signup always creates `fan`. Do not publish your actual admin password. For evaluator access, create a disposable **fan** account and record its credentials in the README only if you explicitly intend that account to be public. The test suite creates its own isolated accounts. No usable credentials or real API keys are included here.
@@ -50,7 +66,7 @@ The repository includes a Dockerfile, PostgreSQL, Redis, two identical app repli
 4. Put an HTTPS reverse proxy in front of `127.0.0.1:8080`, configure your domain/DNS and TLS certificate, forward WebSocket Upgrade and Connection headers, and keep read timeout above 60 seconds. Bind internal service ports to loopback, restrict firewall access and enable restarts. Do not expose Redis or PostgreSQL to the internet. Configure host/VM backups and alerts for service failures, database growth, AI job backlog and API quota.
 5. Verify from incognito, with both replicas active, then run the live tests below. Kill one replica and check automatic reconnect. Test each replica directly from the host and compare ball sequences. **Do not claim G1 until the actual two-instance test passes.**
 
-The Compose setup is provided but was not executed in the build environment (Docker/PostgreSQL/Redis client libraries unavailable there). There is no live URL yet. `create_all` initializes a fresh database; subsequent schema changes require an explicit migration. Keep production data when deploying updates.
+The application container has a health probe against `/api/health`; the gateway waits for both replicas to be healthy at startup. A 503 signals a database failure or a simulator stalled for over 15 seconds beyond its next scheduled delivery. Docker health status alone does not restart an unhealthy process; investigate logs or configure host monitoring. The Compose setup is provided but was not executed in the build environment (Docker/PostgreSQL/Redis client libraries unavailable there). There is no live URL yet. `create_all` initializes a fresh database; subsequent schema changes require an explicit migration. Keep production data when deploying updates.
 
 ## Contract
 
@@ -106,3 +122,7 @@ For a remote load test, synchronize client/server clocks (the reported delay use
 **No claim of full points, final ranking or live completion is made.** Use the remaining competition days for genuine implementation review, deployment, testing, documented fixes, and walkthrough practice. Keep the live link working through 31 January. The submission deadline on the provided portal is 27 December 2026, 11:59 PM IST. Links lock on submission.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md), [EVALUATION.md](EVALUATION.md), [AI_USAGE.md](AI_USAGE.md), [WALKTHROUGH.md](WALKTHROUGH.md) and `reports/`.
+
+## Day 2 maintenance update
+
+See [reports/day2-validation.md](reports/day2-validation.md) for the actual regression and localhost load test results and verification limitations.

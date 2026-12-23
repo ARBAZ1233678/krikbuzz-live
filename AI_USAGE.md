@@ -16,3 +16,7 @@ Local development fallback is labelled `local` and is not presented as AI. Tests
 ## Continue this log honestly
 
 Append real dates, prompts or summaries, files changed, human decisions, tests performed, failures found and fixes applied. Do not fabricate a multi-day commit history or delay completed changes solely to disguise AI involvement. Use genuine development, deployment, tests, reviews and fixes throughout the week. Commit changes you actually understand; keep secrets out of Git history.
+
+## 22 December maintenance
+
+AI assistance was used to review the v1 source, implement a Windows launcher, fix WebSocket helper-task cleanup, shorten the signup transaction and add readiness checks and regression tests. Local tests and a load benchmark were run in the build environment; the participant still needs to review the changes and verify their own Windows and deployed environments. See `reports/day2-validation.md`.

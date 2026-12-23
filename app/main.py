@@ -3,12 +3,13 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlparse
 import jwt
+import anyio
 from fastapi import FastAPI, Depends, HTTPException, WebSocket, WebSocketDisconnect, Query
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import select, delete
+from sqlalchemy import select, delete, text
 from .config import Settings
 from .db import Database, PushJob, Subscription
 from .service import Service
@@ -137,7 +138,7 @@ def create_app(settings=None):
         finally:
             for t in tasks: t.cancel()
             await asyncio.gather(*tasks,return_exceptions=True); await hub.close(); await ai.close(); db.engine.dispose()
-    app=FastAPI(title='Krikbuzz Live',version='1.0.0',lifespan=lifespan); app.state.service=svc; app.state.settings=settings
+    app=FastAPI(title='Krikbuzz Live',version='1.0.1',lifespan=lifespan); app.state.service=svc; app.state.settings=settings
     bearer=HTTPBearer(auto_error=False)
     def auth(creds:HTTPAuthorizationCredentials|None=Depends(bearer)):
         if not creds: raise HTTPException(401,'Bearer token required',headers={'WWW-Authenticate':'Bearer'})
@@ -154,7 +155,18 @@ def create_app(settings=None):
         if request.url.path.startswith('/api/'): response.headers['Cache-Control']='no-store'
         return response
     @app.get('/api/health')
-    def health(): return {'status':'ok'}
+    def health():
+        # Preserve the required success contract, but do not report a broken database as healthy.
+        try:
+            with db.session() as session:
+                session.execute(text('SELECT 1'))
+                match=svc.require_match(session,'demo')
+                if settings.simulator_enabled and time.time()-match.next_at>15:
+                    raise RuntimeError('Simulator has stopped advancing')
+        except Exception:
+            log.warning('Readiness probe failed')
+            raise HTTPException(503,'Service temporarily unavailable')
+        return {'status':'ok'}
     @app.get('/api/config')
     def config(): return {'ai_enabled':settings.ai_enabled,'vapid_public_key':settings.vapid_public_key,'simulated':True}
     @app.post('/api/auth/signup')
@@ -218,7 +230,7 @@ def create_app(settings=None):
     async def ws(websocket:WebSocket,matchId:str='demo',since:int=0):
         if since<0: await websocket.close(1008); return
         # Subscribe before capturing high-water; replay and buffered events overlap safely.
-        q=hub.subscribe(matchId); receiver=None
+        q=hub.subscribe(matchId); receiver=None; take=None
         try:
             try: head=await asyncio.to_thread(svc.highwater,matchId)
             except HTTPException: await websocket.close(1008); return
@@ -254,12 +266,19 @@ def create_app(settings=None):
                         await websocket.close(1013); return
                     last=event['seq']
                 await send(event)
+        except asyncio.CancelledError:
+            # Client disconnect/server shutdown can cancel an in-flight send.
+            return
         except (WebSocketDisconnect,RuntimeError,asyncio.TimeoutError):
             try: await websocket.close(1013)
             except Exception: pass
         finally:
             hub.unsubscribe(matchId,q)
-            if receiver: receiver.cancel(); await asyncio.gather(receiver,return_exceptions=True)
+            # Cancel both helper tasks, including an outstanding queue read.
+            helpers=[task for task in (receiver,take) if task is not None]
+            for task in helpers: task.cancel()
+            with anyio.CancelScope(shield=True):
+                await asyncio.gather(*helpers,return_exceptions=True)
     @app.get('/')
     def index(): return FileResponse(ROOT/'static/index.html',headers={'Cache-Control':'no-cache'})
     @app.get('/sw.js')

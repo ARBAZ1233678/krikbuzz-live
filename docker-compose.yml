@@ -32,7 +32,9 @@ services:
   gateway:
     image: nginx:alpine
     restart: unless-stopped
-    depends_on: [api-a, api-b]
+    depends_on:
+      api-a: {condition: service_healthy}
+      api-b: {condition: service_healthy}
     ports: ['127.0.0.1:8080:80']
     volumes: ['./nginx.conf:/etc/nginx/conf.d/default.conf:ro']
 volumes:

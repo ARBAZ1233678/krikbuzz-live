@@ -31,9 +31,11 @@ class Service:
                 except IntegrityError: pass
             elif existing.role!='admin': raise RuntimeError('Configured admin email is already a fan; use a dedicated address')
     def signup(self,email,password,name):
+        # Argon2 is intentionally expensive; never hold a database write lock while hashing.
+        password_hash=passwords.hash(password)
         try:
             with self.db.session(True) as s:
-                u=User(email=email.lower(),name=name,password_hash=passwords.hash(password),role='fan'); s.add(u); s.flush(); return user_data(u)
+                u=User(email=email.lower(),name=name,password_hash=password_hash,role='fan'); s.add(u); s.flush(); return user_data(u)
         except IntegrityError: fail(409,'Email already registered')
     def login(self,email,password):
         with self.db.session() as s:
