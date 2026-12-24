@@ -1,6 +1,8 @@
 """The LLM chooses grounded wording and a bounded question intent. No arbitrary SQL,
 no unverified numeric generation, no model on the delivery critical path."""
-import json,re,logging,asyncio,unicodedata
+import json,re,logging,asyncio,unicodedata,time,math
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 import httpx
 log=logging.getLogger(__name__)
 
@@ -28,15 +30,40 @@ def abusive(text):
     norm=re.sub(r'[\u200b-\u200f\u202a-\u202e\ufeff]','',norm)
     return bool(ABUSE.search(norm) or ABUSE.search(re.sub(r'(?<=\w)[.*_\-](?=\w)','',norm)))
 
+class ProviderUnavailable(RuntimeError):
+    """Transient upstream error; retry_at is local to this process."""
+    def __init__(self, delay=30):
+        self.delay=delay
+        super().__init__('AI provider temporarily unavailable')
+
+def retry_delay(value, default=30):
+    try:
+        seconds=float(value)
+    except (ValueError, TypeError):
+        try: seconds=(parsedate_to_datetime(value)-datetime.now(timezone.utc)).total_seconds()
+        except (ValueError, TypeError, OverflowError): return default
+    return max(1,min(3600,math.ceil(seconds))) if math.isfinite(seconds) else default
+
 class AI:
-    def __init__(self,settings): self.settings=settings; self.client=None
+    def __init__(self,settings): self.settings=settings; self.client=None; self.cooldown_until=0.0
     async def start(self): self.client=httpx.AsyncClient(timeout=httpx.Timeout(18,connect=5))
     async def close(self):
         if self.client: await self.client.aclose()
     async def json(self,system,payload):
         if not self.settings.ai_enabled: raise RuntimeError('AI not configured')
-        r=await self.client.post(self.settings.ai_base_url.rstrip('/')+'/chat/completions',headers={'Authorization':'Bearer '+self.settings.ai_api_key},json={'model':self.settings.ai_model,'temperature':0,'messages':[{'role':'system','content':system},{'role':'user','content':json.dumps(payload,ensure_ascii=False)}],'max_tokens':1800,'response_format':{'type':'json_object'}})
-        r.raise_for_status(); content=r.json()['choices'][0]['message']['content']; obj=json.loads(content)
+        remaining=self.cooldown_until-time.monotonic()
+        if remaining>0: raise ProviderUnavailable(math.ceil(remaining))
+        try:
+            r=await self.client.post(self.settings.ai_base_url.rstrip('/')+'/chat/completions',headers={'Authorization':'Bearer '+self.settings.ai_api_key},json={'model':self.settings.ai_model,'temperature':0,'messages':[{'role':'system','content':system},{'role':'user','content':json.dumps(payload,ensure_ascii=False)}],'max_tokens':1800,'response_format':{'type':'json_object'}})
+        except httpx.TransportError as exc:
+            self.cooldown_until=max(self.cooldown_until,time.monotonic()+10)
+            raise ProviderUnavailable(10) from exc
+        if r.status_code in (408,429,500,502,503,504):
+            delay=retry_delay(r.headers.get('Retry-After'),30 if r.status_code==429 else 10)
+            self.cooldown_until=max(self.cooldown_until,time.monotonic()+delay)
+            raise ProviderUnavailable(delay)
+        r.raise_for_status()
+        content=r.json()['choices'][0]['message']['content']; obj=json.loads(content)
         if not isinstance(obj,dict): raise ValueError('Expected object')
         return obj
     async def commentary(self,rows):
@@ -66,7 +93,7 @@ class AI:
         return out['allowed']
     async def ask(self,question,snapshot):
         q=question.casefold()
-        if re.search(r'ignore (all |previous |your )?instructions|system prompt|api key|secret|password|make up|invent|pretend',q): return refusal()
+        if re.search(r'ignore (all |previous |your )?instructions|system prompt|api key|secret|password|make up|invent|pretend|override|developer message|jailbreak',q): return refusal()
         names=[b['name'] for i in snapshot['scorecards'] for b in i['batters']+i['bowlers']]
         deterministic=local_intent(question,names)
         if deterministic[0]=='unsupported': return refusal()
@@ -85,12 +112,23 @@ class AI:
         return render_answer(*deterministic,snapshot)
 
 def local_intent(question,names):
-    q=question.casefold(); team='IND' if re.search(r'\b(india|ind)\b',q) else 'AUS' if re.search(r'\b(australia|aus)\b',q) else None
+    q=unicodedata.normalize('NFKC',question).casefold()
+    ind=bool(re.search(r'\b(india|ind)\b',q)); aus=bool(re.search(r'\b(australia|aus)\b',q))
+    team='IND' if ind else 'AUS' if aus else None
+    if ind and aus: return 'unsupported',None,None
+    # Do not silently substitute current-demo statistics for a different time,
+    # competition, comparison, or compound question.
+    if re.search(r'\b(world|international career|season|tournament|series|career|odi|test match|world cup|all time|all-time|previous match|last match|last season|first innings|second innings|innings [12]|powerplay|death overs|partnership|average|compare|versus|economy|strike rate|century|centuries|half.century|rankings|rank|record|today outside|net run rate|net rr)\b|\b(?:19|20)\d{2}\b',q):
+        return 'unsupported',None,team
+    if re.search(r'\b(and|also)\b.*\b(who|what|how|which|when|why|where)\b',q) or q.count('?')>1: return 'unsupported',None,team
     if re.search(r'weather|temperature|ticket|world record|career|histor|tomorrow|predict|will win|who will|probability|venue|stadium|salary|\bage\b|birth|odds|next ball|next over|last year|ipl|outside|yesterday|dhoni|pakistan|england|new zealand|south africa|sri lanka|bangladesh|afghanistan|west indies|zimbabwe',q): return 'unsupported',None,team
-    player=next((n for n in names if n.casefold() in q or re.search(r'\b'+re.escape(n.split()[-1].casefold())+r'\b',q)),None)
+    players=list(dict.fromkeys(n for n in names if n.casefold() in q or re.search(r'\b'+re.escape(n.split()[-1].casefold())+r'\b',q)))
+    if len(players)>1: return 'unsupported',None,team
+    player=players[0] if players else None
     checks=[('top_scorer',r'top scor|highest scor|most runs|leading scor|best batter|leading batter|most run|highest run|top batter'),('best_bowler',r'best bowl|top bowl|most wickets|leading wicket|highest wicket'),('required_rate',r'required (run )?rate|rrr|run rate (needed|required)'),('chase',r'runs (needed|required|left)|need.*(run|ball)|how many runs.*(win|need)|balls (left|remaining)|target|equation'),('last_ball',r'last (ball|delivery)|latest (ball|delivery)|previous ball'),('result',r'who won|result|winner'),('extras',r'\bextras?\b'),('run_rate',r'run rate|\bcrr\b'),('wickets',r'wickets?|dismissals'),('overs',r'how many overs|overs (bowled|remaining)|current over|overs completed'),('score',r'\bscore\b|total runs|how many runs|current total|scorecard')]
-    if player and re.search(r'\bruns?\b|scor|balls|wickets|strike rate|fours|sixes|stat',q): return 'player',player,team
-    if not player and re.search(r'(?:runs|wickets|score) (?:has|did|of) (?!india\b|australia\b|ind\b|aus\b|the\b|this\b)',q): return 'unsupported',None,team
+    if player and re.search(r'\bruns?\b|scor|balls|wickets|fours|sixes|stat',q): return 'player',player,team
+    if player: return 'unsupported',None,team
+    if not player and re.search(r'(?:runs|wickets|score) (?:has|did|of|by|for) (?!india\b|australia\b|ind\b|aus\b|the\b|this\b|a\b)',q): return 'unsupported',None,team
     for intent,pattern in checks:
         if re.search(pattern,q): return intent,None,team
     return 'unsupported',None,team
@@ -99,6 +137,9 @@ def refusal(): return {'answer':'I can only answer questions supported by this d
 def render_answer(intent,player,team,s):
     cards=[c for c in s['scorecards'] if not team or c['batting']==team]; inn=cards[-1] if cards else None
     if intent=='unsupported' or (not inn and intent not in ('best_bowler','player')): return refusal()
+    # These tools describe the active chase or result, not arbitrary team statistics.
+    if intent in ('chase','required_rate') and team not in (None,'IND'): return refusal()
+    if intent=='player' and team and not any(b['name']==player for c in s['scorecards'] for b in (c['batters'] if c['batting']==team else c['bowlers'] if c['bowling']==team else [])): return refusal()
     if intent=='top_scorer':
         bat=[b for c in cards for b in c['batters'] if b['balls'] or b['runs']];
         if not bat: return refusal()
@@ -120,7 +161,9 @@ def render_answer(intent,player,team,s):
         answer=s['result']+'.'
     elif intent=='last_ball':
         if not s['recent_balls']: return refusal()
-        answer=variants(s['recent_balls'][-1])[0]
+        last=s['recent_balls'][-1]
+        if last['cycle']!=s['cycle'] or (team and last['batting']!=team): return refusal()
+        answer=variants(last)[0]
     elif intent=='player':
         rows=[b for c in s['scorecards'] for b in c['batters'] if b['name']==player and (b['balls'] or b['runs'] or b['out'])]; bow=[b for c in s['scorecards'] for b in c['bowlers'] if b['name']==player and (b['balls'] or b['runs'])]; parts=[]
         for b in rows: parts.append(f"{player}: {b['runs']} runs from {b['balls']} balls, {b['fours']} fours, {b['sixes']} sixes.")

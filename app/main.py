@@ -14,7 +14,7 @@ from .config import Settings
 from .db import Database, PushJob, Subscription
 from .service import Service
 from .realtime import Hub
-from .ai import AI
+from .ai import AI, ProviderUnavailable
 log=logging.getLogger(__name__)
 ROOT=Path(__file__).resolve().parents[1]
 
@@ -79,6 +79,9 @@ async def ai_worker(service,hub,ai,settings):
                     accepted={bid for bid,_ in results}; missing=[i for i,_ in balls if i not in accepted]
                     if missing: await asyncio.to_thread(service.release_ai,missing,[],10)
                     await hub.notify()
+                except ProviderUnavailable as exc:
+                    log.warning('Commentary provider unavailable; retry in %s seconds',exc.delay)
+                    await asyncio.to_thread(service.release_ai,[i for i,_ in balls],[],exc.delay)
                 except Exception:
                     log.warning('Commentary failed; will retry pending deliveries')
                     await asyncio.to_thread(service.release_ai,[i for i,_ in balls],[])
@@ -87,6 +90,8 @@ async def ai_worker(service,hub,ai,settings):
                     highlights=await ai.summary(facts)
                     await asyncio.to_thread(service.finish_ai,[],[(i,highlights)],mode)
                     await hub.notify()
+                except ProviderUnavailable as exc:
+                    await asyncio.to_thread(service.release_ai,[],[i],exc.delay)
                 except Exception:
                     log.warning('Innings summary failed; will retry')
                     await asyncio.to_thread(service.release_ai,[],[i])
@@ -138,7 +143,7 @@ def create_app(settings=None):
         finally:
             for t in tasks: t.cancel()
             await asyncio.gather(*tasks,return_exceptions=True); await hub.close(); await ai.close(); db.engine.dispose()
-    app=FastAPI(title='Krikbuzz Live',version='1.0.1',lifespan=lifespan); app.state.service=svc; app.state.settings=settings
+    app=FastAPI(title='Krikbuzz Live',version='1.0.2',lifespan=lifespan); app.state.service=svc; app.state.settings=settings
     bearer=HTTPBearer(auto_error=False)
     def auth(creds:HTTPAuthorizationCredentials|None=Depends(bearer)):
         if not creds: raise HTTPException(401,'Bearer token required',headers={'WWW-Authenticate':'Bearer'})

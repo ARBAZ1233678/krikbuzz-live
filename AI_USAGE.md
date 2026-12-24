@@ -20,3 +20,7 @@ Append real dates, prompts or summaries, files changed, human decisions, tests p
 ## 22 December maintenance
 
 AI assistance was used to review the v1 source, implement a Windows launcher, fix WebSocket helper-task cleanup, shorten the signup transaction and add readiness checks and regression tests. Local tests and a load benchmark were run in the build environment; the participant still needs to review the changes and verify their own Windows and deployed environments. See `reports/day2-validation.md`.
+
+## 24 December — AI reliability update
+
+ChatGPT reviewed the available v1.1 source and implemented provider cooldown handling, stricter Ask scope checks, a real-provider smoke-test command and mocked transport/integration regression tests. The latest available source was the 22 December archive; no separate 23 December patch was available in this environment. The regression suite runs with synthetic data and mocked provider responses. No real API key was configured; no external provider calls or distributed deployment were verified. The participant must review the changes and run the real smoke test on their configured provider before claiming working production AI.

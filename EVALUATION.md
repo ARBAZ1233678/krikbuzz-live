@@ -38,3 +38,7 @@ FastAPI, PostgreSQL, Redis and asynchronous validated AI jobs power the live fee
 Next I would measure production load, separate high-volume write paths, and extend durable event streaming for much larger concurrent audiences.
 
 This is a draft only; remove any claimed functionality that has not been verified before submission. The portal requires a public repo with README.md and ARCHITECTURE.md, accurate AI usage, and a working live link. Do not submit until verified.
+
+### 24 December AI reliability verification
+
+See `reports/day4-ai-validation.md` and `reports/day4-tests.txt`. The provider protocol, rate-limit cooldown, unsupported questions, asynchronous commentary and fail-closed moderation were exercised with mocks. M5, M6 and G2 still require actual provider verification using `python -m scripts.ai_smoke`, followed by deployed end-to-end tests. These results do not establish production AI availability, cost or marks.

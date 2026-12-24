@@ -126,3 +126,15 @@ See [ARCHITECTURE.md](ARCHITECTURE.md), [EVALUATION.md](EVALUATION.md), [AI_USAG
 ## Day 2 maintenance update
 
 See [reports/day2-validation.md](reports/day2-validation.md) for the actual regression and localhost load test results and verification limitations.
+
+## 24 December — AI reliability update
+
+Run the opt-in real provider smoke test from the project root after setting `AI_BASE_URL`, `AI_MODEL` and `AI_API_KEY` in your private `.env`:
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.ai_smoke
+```
+
+The test consumes a small amount of provider quota. It sends synthetic match facts, checks eight commentary lines, grounded top scorer output, out-of-scope refusal, contextual moderation and three innings highlights. It checks that AI-dependent cases really received a successful provider response, rather than counting a deterministic fallback as a pass. Exit code 2 means credentials are missing; 1 means a check failed; 0 means all checks passed. A smoke pass does not establish continuous production throughput. Do not print or commit the API key.
+
+Transient provider errors (including HTTP 429) now trigger a bounded, per-process cooldown using `Retry-After` where provided. Pending commentary/summary jobs are released for retry; balls still publish without waiting for AI. The cooldown is not a cluster-wide quota limiter. The Ask guard now refuses unsupported historical/competition scopes, ambiguous multi-player/team questions and certain unsupported statistics instead of silently answering a different question. Supported statistics remain deterministically rendered from the match snapshot. See `reports/day4-ai-validation.md` for measured local results and remaining checks.
