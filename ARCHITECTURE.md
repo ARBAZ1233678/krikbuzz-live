@@ -97,3 +97,7 @@ Live score pipeline never awaits AI. Workers acquire short leases in the databas
 ## Evidence boundaries
 
 Local unit/contract/mocked AI and transport results are supplied. Production PostgreSQL/Redis, actual LLM provider, real push, voice, browser accessibility and public-link tests remain outstanding. Neither the load test nor the project code proves full marks or AIR 1.
+
+### Final deployment and interface refinements
+
+Optional `docker-compose.https.yml` adds a Caddy TLS terminator in front of the existing internal Nginx gateway, keeping the public ports limited to HTTPS/HTTP and retaining the two replicated FastAPI workers and shared PostgreSQL/Redis. `scripts/configure_production.py` generates private secrets and VAPID keys; no schema migration is introduced. `scripts/production_status.py` inspects backlog without exposing a public diagnostics route. The browser receives a roster only on the first delivery of each innings, so it can initialize scorecard rows without waiting for REST. Versioned service-worker assets and cached snapshot support offline reload. The final test demonstrates two local SQLite-backed workers, not production Redis scaling.

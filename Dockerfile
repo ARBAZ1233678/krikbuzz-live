@@ -5,6 +5,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app
 COPY static ./static
+COPY scripts ./scripts
 RUN useradd -m -u 10001 krikbuzz && chown -R krikbuzz:krikbuzz /app
 USER krikbuzz
 EXPOSE 8000

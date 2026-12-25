@@ -143,7 +143,7 @@ def create_app(settings=None):
         finally:
             for t in tasks: t.cancel()
             await asyncio.gather(*tasks,return_exceptions=True); await hub.close(); await ai.close(); db.engine.dispose()
-    app=FastAPI(title='Krikbuzz Live',version='1.0.2',lifespan=lifespan); app.state.service=svc; app.state.settings=settings
+    app=FastAPI(title='Krikbuzz Live',version='1.1.0',lifespan=lifespan); app.state.service=svc; app.state.settings=settings
     bearer=HTTPBearer(auto_error=False)
     def auth(creds:HTTPAuthorizationCredentials|None=Depends(bearer)):
         if not creds: raise HTTPException(401,'Bearer token required',headers={'WWW-Authenticate':'Bearer'})

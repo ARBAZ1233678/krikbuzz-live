@@ -51,6 +51,7 @@ def advance(state,delivery,seq,now):
         else:
             state=new_match(state['cycle']+1)
     inn=state['scorecards'][-1]; over=inn['legal_balls']//6+1; ball=inn['legal_balls']%6+1
+    first_delivery=inn['legal_balls']==0 and not inn['over_started']
     legal=delivery['extra_type'] is None; br=delivery['bat_runs']; ex=delivery['extra']; free_hit=inn.get('free_hit',False); wicket=delivery['wicket'] and not free_hit; total=br+ex
     inn['free_hit']=delivery['extra_type']=='no_ball' or (free_hit and not legal)
     if wicket and (not legal or total): raise ValueError('Simulator wickets must be legal dot balls')
@@ -85,4 +86,9 @@ def advance(state,delivery,seq,now):
     event.update({k:pub[k] for k in ('prediction_target','target','result','balls_left','runs_needed','required_run_rate')})
     event['batting']=inn['batting']
     event['bowling']=inn['bowling']
+    # A compact roster on the first delivery lets reconnecting clients build
+    # the next innings scorecard immediately, without waiting for a REST snapshot.
+    if first_delivery:
+        event['batting_lineup']=TEAMS[inn['batting']]
+        event['bowling_lineup']=TEAMS[inn['bowling']]
     return state,event,settled

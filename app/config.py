@@ -1,4 +1,5 @@
 import os
+from urllib.parse import urlparse
 from dataclasses import dataclass
 from dotenv import load_dotenv
 load_dotenv()
@@ -35,5 +36,9 @@ class Settings:
             if not self.database_url.startswith(('postgresql','postgres://')): raise ValueError('Production requires PostgreSQL')
             if len(self.jwt_secret)<32 or 'replace' in self.jwt_secret or 'development' in self.jwt_secret: raise ValueError('Set secure JWT_SECRET')
             if not self.ai_enabled: raise ValueError('Production requires AI_MODEL and AI_API_KEY')
+            if urlparse(self.ai_base_url).scheme!='https': raise ValueError('Production AI_BASE_URL must use HTTPS')
+        if not 1 <= self.ai_batch_size <= 24: raise ValueError('AI_BATCH_SIZE must be between 1 and 24')
+        if not 0 <= self.ai_batch_wait <= 60: raise ValueError('AI_BATCH_WAIT must be between 0 and 60 seconds')
+        if bool(self.vapid_public_key)!=bool(self.vapid_private_key): raise ValueError('Configure both VAPID keys or neither')
         if self.admin_email and (len(self.admin_password)<12 or 'replace' in self.admin_password):
             raise ValueError('Set a strong ADMIN_PASSWORD or leave ADMIN_EMAIL empty')

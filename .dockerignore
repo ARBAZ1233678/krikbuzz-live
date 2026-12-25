@@ -5,3 +5,10 @@ __pycache__
 .pytest_cache
 .venv
 reports
+
+.env.*
+!.env.example
+*.zip
+
+.setup-venv
+.test-venv

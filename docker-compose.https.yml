@@ -1,0 +1,18 @@
+# Optional public HTTPS overlay for a single always-on Linux VM.
+# Use: docker compose --env-file .env.production -f docker-compose.yml -f docker-compose.https.yml up -d --build
+services:
+  tls:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?Set your DNS hostname in .env.production}
+    ports: ['80:80','443:443','443:443/udp']
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+      - caddyconfig:/config
+    depends_on:
+      gateway: {condition: service_started}
+volumes:
+  caddydata:
+  caddyconfig:

@@ -1,0 +1,27 @@
+{
+  "target": "http://127.0.0.1:8765",
+  "secondary_target": "http://127.0.0.1:8766",
+  "timestamp_utc": "2026-12-24T18:36:05Z",
+  "clients": 50,
+  "clients_per_target": [
+    25,
+    25
+  ],
+  "balls_per_client": 6,
+  "deliveries_received": 300,
+  "first_seq": 2,
+  "last_seq": 7,
+  "missing": 0,
+  "out_of_order": 0,
+  "duplicates": 0,
+  "p50_ms": 15.31,
+  "p95_ms": 53.56,
+  "p99_ms": 54.99,
+  "max_ms": 55.13,
+  "min_ms": 4.99,
+  "under_1s": true,
+  "reconnecting_clients": 10,
+  "replayed_deliveries": 20,
+  "replay_order_correct": true,
+  "scope": "Common live window after all sockets sync; latency from server delivery timestamp. Clock skew may invalidate absolute latency; no claim about hosting capacity."
+}

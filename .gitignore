@@ -9,3 +9,7 @@ __pycache__/
 *.pyc
 reports/local-*.json
 !reports/local-50-client.json
+
+.setup-venv/
+.test-venv/
+*.zip

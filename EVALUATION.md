@@ -42,3 +42,7 @@ This is a draft only; remove any claimed functionality that has not been verifie
 ### 24 December AI reliability verification
 
 See `reports/day4-ai-validation.md` and `reports/day4-tests.txt`. The provider protocol, rate-limit cooldown, unsupported questions, asynchronous commentary and fail-closed moderation were exercised with mocks. M5, M6 and G2 still require actual provider verification using `python -m scripts.ai_smoke`, followed by deployed end-to-end tests. These results do not establish production AI availability, cost or marks.
+
+## Final candidate
+
+See `SUBMISSION.md` for the actionable release gates. `reports/final-validation.md` separates the 39 passing local tests, two-process SQLite benchmark and static checks from unresolved production and browser checks. Both real model and actual two-instance PostgreSQL/Redis validation are outstanding. Do not treat the source candidate as a passed production evaluation.
